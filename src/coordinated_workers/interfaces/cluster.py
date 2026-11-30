@@ -364,7 +364,8 @@ class ClusterProvider(Object):
         """Get datasource address."""
         addresses_by_role = self.gather_addresses_by_role()
         if address_set := addresses_by_role.get(role, None):
-            return address_set.pop()
+            # pick the smallest address rather than an arbitrary one, so the result is stable
+            return min(address_set)
         return None
 
     def _remote_data_ready(self, relation: ops.Relation) -> bool:

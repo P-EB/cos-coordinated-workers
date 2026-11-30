@@ -770,6 +770,26 @@ def test_worker_scrape_jobs_sorted_by_unit(
     assert worker_units == ["reader/0", "writer/0", "writer/1", "backender/0"]
 
 
+def test_get_address_from_role_is_deterministic(
+    coordinator_charm: Type[ops.CharmBase],
+    coordinator_state: ops.testing.State,
+):
+    # Test that get_address_from_role doesn't return an arbitrary element of the address set.
+    ctx = testing.Context(coordinator_charm, meta=coordinator_charm.META)
+
+    # GIVEN a role served by several addresses, held in a set with an unfavourable order
+    addresses = _ReverseSortedSet({"writer-0.addr", "writer-1.addr", "writer-2.addr"})
+    with patch.object(
+        ClusterProvider, "gather_addresses_by_role", return_value={"write": addresses}
+    ):
+        with ctx(ctx.on.update_status(), state=coordinator_state) as mgr:
+            # WHEN we ask for the address of that role
+            address = mgr.charm.coordinator.cluster.get_address_from_role("write")
+
+    # THEN we always get the same (smallest) address
+    assert address == "writer-0.addr"
+
+
 @pytest.mark.parametrize(
     ("hostname", "expected_app_hostname"),
     (

@@ -770,6 +770,41 @@ def test_worker_scrape_jobs_sorted_by_unit(
     assert worker_units == ["reader/0", "writer/0", "writer/1", "backender/0"]
 
 
+def test_nginx_scrape_jobs_sorted_by_unit(
+    coordinator_charm: Type[ops.CharmBase],
+    coordinator_state: ops.testing.State,
+):
+    # Test that the coordinator (nginx) scrape jobs are sorted by unit name, regardless of the
+    # iteration order of the peer units and of which unit is publishing them.
+
+    # GIVEN coordinator/1 as the leader, with coordinator/0 and coordinator/2 as peers
+    ctx = testing.Context(
+        coordinator_charm, meta=coordinator_charm.META, app_name="coordinator", unit_id=1
+    )
+    peer_relation = coordinator_state.get_relations("peers")[0]
+    relations = [r for r in coordinator_state.relations if r is not peer_relation]
+    relations.append(
+        dataclasses.replace(
+            peer_relation,
+            peers_data={0: {"hostname": "peer0.com"}, 2: {"hostname": "peer2.com"}},
+        )
+    )
+    state = dataclasses.replace(coordinator_state, leader=True, relations=relations)
+
+    # AND peer units that are iterated in reverse-sorted order
+    with _reverse_sorted_relation_units():
+        # WHEN any event occurs
+        state_out = ctx.run(ctx.on.update_status(), state)
+
+    # THEN the coordinator scrape jobs are sorted by unit name
+    jobs = _check_coordinator_scrape_jobs(state_out, 3)
+    assert [job["static_configs"][0]["labels"]["juju_unit"] for job in jobs] == [
+        "coordinator/0",
+        "coordinator/1",
+        "coordinator/2",
+    ]
+
+
 def test_get_address_from_role_is_deterministic(
     coordinator_charm: Type[ops.CharmBase],
     coordinator_state: ops.testing.State,

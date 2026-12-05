@@ -63,6 +63,18 @@ def _reverse_sorted_relation_units():
         yield
 
 
+@contextmanager
+def _reverse_sorted_relations():
+    """Make every ``ops.Model.relations[endpoint]`` list relations in reverse relation id order."""
+    original_getitem = ops.model.RelationMapping.__getitem__
+
+    def _getitem(self, relation_name):
+        return sorted(original_getitem(self, relation_name), key=lambda rel: rel.id, reverse=True)
+
+    with patch.object(ops.model.RelationMapping, "__getitem__", _getitem):
+        yield
+
+
 @pytest.fixture(autouse=True)
 def mock_policy_resource_manager():
     """Mock _get_policy_resource_manager to prevent lightkube Client instantiation in all tests."""
@@ -813,8 +825,8 @@ def test_worker_scrape_jobs_sorted_by_unit(
     # iteration order of relation.units (a set), so that the databag doesn't flap between hooks.
     ctx = testing.Context(coordinator_charm, meta=coordinator_charm.META, app_name="coordinator")
 
-    # GIVEN relation units that are iterated in reverse-sorted order
-    with _reverse_sorted_relation_units():
+    # GIVEN cluster relations and relation units that are iterated in reverse-sorted order
+    with _reverse_sorted_relations(), _reverse_sorted_relation_units():
         # WHEN any event occurs on the leader
         state_out = ctx.run(
             ctx.on.update_status(), dataclasses.replace(coordinator_state, leader=True)
